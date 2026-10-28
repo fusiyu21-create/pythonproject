@@ -1,69 +1,104 @@
-#Unit tests for storage.py. Run from the v0 folder:
-    python -m unittest discover tests
-#
 
+import csv
+import logging
 import os
-import sys
-import tempfile
-import unittest
-from decimal import Decimal
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from models import CSV_COLUMNS, Record
 
-from models import Record  # noqa: E402
-import storage  # noqa: E402
+logger = logging.getLogger(__name__)
+
+DEFAULT_PATH = os.path.join("data", "records.csv")
+COLUMNS = CSV_COLUMNS  # defined once, in models.py
 
 
-def make_record(rid=1, amount="12.50", note="lunch"):
-    """Build a valid Record through the CSV-row path used by storage."""
-    return Record.from_csv_row({
-        "id": str(rid), "date": "2026-10-14", "type": "expense",
-        "amount": amount, "currency": "EUR", "category": "food",
-        "account": "card", "note": note, "payer": "Erica",
-        "participants": "Erica;Tom",
-    })
+class StorageError(Exception):
+    """Raised when the data file cannot be read, parsed or written."""
 
 
-class StorageTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.tmp.name, "data", "records.csv")
+def load_records(path=DEFAULT_PATH):
+    """Read all records from the CSV file.
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    Args:
+        path: Path of the CSV file.
 
-    def test_missing_file_gives_empty_list(self):
-        self.assertEqual(storage.load_records(self.path), [])
+    Returns:
+        A list of ``Record`` objects in file order. If the file does not
+        exist or is empty, returns an empty list.
 
-    def test_round_trip_keeps_everything(self):
-        original = [make_record(1, "12.50"), make_record(2, "0.10", "a, b \"c\" 午饭")]
-        storage.save_records(original, self.path)
-        loaded = storage.load_records(self.path)
-        self.assertEqual(loaded, original)
-        self.assertEqual(Decimal(loaded[1].to_csv_row()["amount"]), Decimal("0.10"))
+    Raises:
+        StorageError: If the file cannot be read, or a row is invalid.
+            The message includes the line number so the user can fix it.
+            Bad rows are never skipped silently, because the next save
+            would then erase them from the file.
+    """
+    if not os.path.exists(path):
+        logger.info("Data file %s not found, starting with an empty ledger", path)
+        return []
 
-    def test_save_creates_folder_and_leaves_no_tmp_file(self):
-        storage.save_records([make_record()], self.path)
-        self.assertTrue(os.path.exists(self.path))
-        self.assertFalse(os.path.exists(self.path + ".tmp"))
+    records = []
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                try:
+                    records.append(Record.from_row(row))
+                except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                    raise StorageError(
+                        f"{path}, line {reader.line_num}: invalid record ({exc})"
+                    ) from exc
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise StorageError(f"Cannot read {path}: {exc}") from exc
 
-    def test_next_id(self):
-        self.assertEqual(storage.next_id([]), 1)
-        self.assertEqual(storage.next_id([make_record(1), make_record(5)]), 6)
-
-    def test_find_by_id(self):
-        records = [make_record(1), make_record(2)]
-        self.assertEqual(storage.find_by_id(records, 2).id, 2)
-        self.assertIsNone(storage.find_by_id(records, 9))
-
-    def test_bad_row_raises_storage_error_with_line_number(self):
-        storage.save_records([make_record()], self.path)
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write("2,not-a-date,expense,5.00,EUR,food,card,x,Erica,Erica\n")
-        with self.assertRaises(storage.StorageError) as ctx:
-            storage.load_records(self.path)
-        self.assertIn("line 3", str(ctx.exception))
+    logger.info("Loaded %d records from %s", len(records), path)
+    return records
 
 
-if __name__ == "__main__":
-    unittest.main()
+def save_records(records, path=DEFAULT_PATH):
+    """Write all records to the CSV file, replacing its previous content.
+
+    The parent folder is created if needed. The write is atomic (temporary
+    file + ``os.replace``).
+
+    Args:
+        records: Iterable of ``Record`` objects.
+        path: Path of the CSV file.
+
+    Raises:
+        StorageError: If the file cannot be written.
+    """
+    folder = os.path.dirname(path)
+    tmp_path = path + ".tmp"
+    try:
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        with open(tmp_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=COLUMNS)
+            writer.writeheader()
+            count = 0
+            for record in records:
+                writer.writerow(record.to_row())
+                count += 1
+        os.replace(tmp_path, path)
+    except OSError as exc:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise StorageError(f"Cannot write {path}: {exc}") from exc
+
+    logger.info("Saved %d records to %s", count, path)
+
+
+def next_id(records):
+    """Return a new record id: the largest existing id plus one (1 if empty).
+
+    Note: if the record with the highest id is deleted, that id will be
+    reused later. This is acceptable for a personal ledger (known limitation).
+    """
+    return max((r.id for r in records), default=0) + 1
+
+
+def find_by_id(records, record_id):
+    """Return the record whose id equals ``record_id``, or ``None``."""
+    for record in records:
+        if record.id == record_id:
+            return record
+    return None
