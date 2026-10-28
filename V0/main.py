@@ -179,7 +179,7 @@ def list_records(records):
         print("No records yet.")
         return
 
-    print(" ID  Date        Type        Amount      Category    Note")
+    print(" ID  Date        Type        Amount       Category    Note")
     for r in sorted(records, key=lambda r: r.date):
         print(f"{r.id:>3}  {r.date}  {r.type:<8} {r.amount:>9.2f} {r.currency}   "
               f"{r.category:<10}  {r.note}")

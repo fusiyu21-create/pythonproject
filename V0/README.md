@@ -11,6 +11,10 @@ A small command-line program to record shared expenses and income.
 | `main.py` | Erica | The menu: everything the user sees and types |
 | `test_main.py` | Erica | Tests for `main.py` |
 
+## Requirements
+
+Python 3.7 or later. No other library is needed.
+
 ## How to run
 
 From inside the `V0/` folder:
