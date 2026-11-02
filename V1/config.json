@@ -1,0 +1,6 @@
+{
+  "user_name": "Erica",
+  "base_currency": "EUR",
+  "rates_to_eur": {"EUR": 1.0, "CNY": 0.13, "USD": 0.92, "GBP": 1.17},
+  "monthly_budget": {"food": 300, "transport": 40, "leisure": 80}
+}
