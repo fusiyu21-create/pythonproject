@@ -1,17 +1,14 @@
-"""Unit tests for storage.py. Run from the v0 folder:
-    python -m unittest discover tests
+"""Unit tests for storage.py. Run from the V0 folder:
+    python -m unittest test_storage -v
 """
 
 import os
-import sys
 import tempfile
 import unittest
 from decimal import Decimal
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from models import Record  # noqa: E402
-import storage  # noqa: E402
+from models import Record
+import storage
 
 
 def make_record(rid=1, amount="12.50", note="lunch"):
@@ -19,7 +16,7 @@ def make_record(rid=1, amount="12.50", note="lunch"):
     return Record.from_row({
         "id": str(rid), "date": "2026-10-14", "type": "expense",
         "amount": amount, "currency": "EUR", "category": "food",
-        "account": "card", "note": note, "payer": "Erica",
+        "note": note, "payer": "Erica",
         "participants": "Erica;Tom",
     })
 
@@ -59,7 +56,7 @@ class StorageTest(unittest.TestCase):
     def test_bad_row_raises_storage_error_with_line_number(self):
         storage.save_records([make_record()], self.path)
         with open(self.path, "a", encoding="utf-8") as f:
-            f.write("2,not-a-date,expense,5.00,EUR,food,card,x,Erica,Erica\n")
+            f.write("2,not-a-date,expense,5.00,EUR,food,x,Erica,Erica\n")
         with self.assertRaises(storage.StorageError) as ctx:
             storage.load_records(self.path)
         self.assertIn("line 3", str(ctx.exception))

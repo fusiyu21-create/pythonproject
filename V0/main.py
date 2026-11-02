@@ -4,32 +4,19 @@ and asks storage.py to read and write data/records.csv.
 """
 
 import dataclasses
+import math
+import os
 from datetime import date
 
 from models import (Record, RECORD_TYPES, CURRENCIES,
                     EXPENSE_CATEGORIES, INCOME_CATEGORIES)
-
-# from storage import load_all, save_all, next_id, find_by_id
+from storage import (StorageError, load_records, save_records,
+                     next_id, find_by_id)
 
 USER_NAME = "Erica"            # Default payer and participant.
-DATA_PATH = "data/records.csv"
-
-
-# ---------- Temporary helpers (until storage.py is ready) ----------
-
-def next_id(records):
-    """Return the id for a new record: the largest id + 1, or 1 if empty."""
-    if not records:
-        return 1
-    return max(r.id for r in records) + 1
-
-
-def find_by_id(records, record_id):
-    """Return the record whose id is ``record_id``, or None."""
-    for record in records:
-        if record.id == record_id:
-            return record
-    return None
+# Next to main.py, so the same file is used wherever the program is started from.
+DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "data", "records.csv")
 
 
 # ---------- Small input helpers ----------
@@ -63,7 +50,8 @@ def ask_amount(question):
         except ValueError:
             print("Please enter a valid number.")
             continue
-        if round(amount, 2) > 0:
+        # isfinite refuses "inf" and "nan", which float() accepts.
+        if math.isfinite(amount) and round(amount, 2) > 0:
             print(f"Your amount: {amount:.2f}")
             return amount
         print("Please enter a positive number.")
@@ -275,37 +263,45 @@ def show_menu():
     print("4. Quit")
 
 
-def main():
-    """Show the menu until the user quits."""
-    # Temporary test data, until storage.py is ready.
-    # Later: records = load_all(DATA_PATH)
-    records = [
-        Record(id=1, date=date(2026, 10, 14), type="expense", amount=12.5,
-               currency="EUR", category="food", payer=USER_NAME,
-               participants=[USER_NAME], note="lunch"),
-        Record(id=2, date=date(2026, 10, 15), type="income", amount=500,
-               currency="EUR", category="salary", payer=USER_NAME,
-               participants=[USER_NAME], note="part-time job"),
-    ]
+def save(records):
+    """Write ``records`` to the data file; on failure, warn and keep running."""
+    try:
+        save_records(records, DATA_PATH)
+    except StorageError as error:
+        print("Warning: the change could not be saved.", error)
 
-    while True:
-        show_menu()
-        choice = input("Choose an option: ").strip()
-        if choice == "1":
-            record = ask_record(next_id(records))
-            records.append(record)
-            print("Saved:", record)
-            # Later: save_all(records, DATA_PATH)
-        elif choice == "2":
-            list_records(records)
-        elif choice == "3":
-            manage_record(records)
-            # Later: save_all(records, DATA_PATH)
-        elif choice == "4":
-            print("Goodbye!")
-            break
-        else:
-            print("Invalid option. Please choose 1 to 4.")
+
+def main():
+    """Load the records, then show the menu until the user quits."""
+    try:
+        records = load_records(DATA_PATH)
+    except StorageError as error:
+        print("Cannot open the data file:", error)
+        print("Please fix or move the file, then start again.")
+        return
+
+    try:
+        while True:
+            show_menu()
+            choice = input("Choose an option: ").strip()
+            if choice == "1":
+                record = ask_record(next_id(records))
+                records.append(record)
+                save(records)
+                print("Saved:", record)
+            elif choice == "2":
+                list_records(records)
+            elif choice == "3":
+                manage_record(records)
+                save(records)
+            elif choice == "4":
+                print("Goodbye!")
+                break
+            else:
+                print("Invalid option. Please choose 1 to 4.")
+    except (KeyboardInterrupt, EOFError):
+        # Ctrl+C or end of input: leave quietly; changes are already saved.
+        print("\nGoodbye!")
 
 
 if __name__ == "__main__":

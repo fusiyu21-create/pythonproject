@@ -1,8 +1,9 @@
-"""Data model of the expense tracker: what one records looks like.
+"""Data model of the expense tracker: what one record looks like.
 
-A Record is one income or one expense. This module also defines the allowed vaules (types, currencies, categories) and how a Record is converted to and from one row of records.csv.
+A Record is one income or one expense. This module also defines the allowed values (types, currencies, categories) and how a Record is converted to and from one row of records.csv.
 """
 
+import math
 from dataclasses import dataclass
 from datetime import date
 
@@ -52,8 +53,9 @@ class Record:
 
         # Check: each rule gives a clear message that main.py can display.
         if self.type not in RECORD_TYPES:
-            raise ValueError(f"Type must be expense or income, got'{self.type}'")
-        if self.amount <= 0:
+            raise ValueError(f"Type must be expense or income, got '{self.type}'")
+        # isfinite refuses "inf" and "nan" (nan <= 0 is False, so it would pass).
+        if not math.isfinite(self.amount) or self.amount <= 0:
             raise ValueError(f"Amount must be positive, got {self.amount}")
         if self.currency not in CURRENCIES:
             raise ValueError(f"Unknown currency '{self.currency}'")

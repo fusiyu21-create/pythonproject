@@ -69,6 +69,10 @@ class TestAskAmount(unittest.TestCase):
         self.assertIn("Please enter a valid number.", screen)
         self.assertIn("Please enter a positive number.", screen)
 
+    def test_inf_and_nan_are_refused(self):
+        result, _ = run(main.ask_amount, ["inf", "nan", "5"], "Amount")
+        self.assertEqual(result, 5)
+
     def test_too_small_amount_is_refused(self):
         # 0.004 rounds to 0.00, which models.py would refuse.
         result, _ = run(main.ask_amount, ["0.004", "1"], "Amount")

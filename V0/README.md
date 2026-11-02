@@ -7,9 +7,10 @@ A small command-line program to record shared expenses and income.
 | File | Owner | What it does |
 |------|-------|--------------|
 | `models.py` | A | The `Record` class and the allowed types, currencies and categories |
-| `storage.py` | B | Reads and writes `data/records.csv` *(not uploaded yet)* |
+| `storage.py` | B | Reads and writes `data/records.csv` |
 | `main.py` | Erica | The menu: everything the user sees and types |
 | `test_main.py` | Erica | Tests for `main.py` |
+| `test_storage.py` | B | Tests for `storage.py` |
 
 ## Requirements
 
@@ -23,8 +24,13 @@ From inside the `V0/` folder:
 python main.py
 ```
 
-Until `storage.py` is ready, `main.py` starts with two sample records and
-nothing is saved when you quit.
+Records are saved to `data/records.csv` after every add, edit and delete,
+so they are still there the next time you start the program. The file and
+its folder are created automatically the first time you save.
+
+If a line of `records.csv` is invalid, the program stops with a message
+giving the line number, so you can fix the file. Bad lines are never
+skipped silently, because the next save would erase them.
 
 ## Menu
 
@@ -60,13 +66,7 @@ Allowed values (from `models.py`):
 From inside the `V0/` folder:
 
 ```
-python -m unittest test_main -v
+python -m unittest -v
 ```
 
-## When `storage.py` arrives
-
-1. Delete the temporary `next_id` and `find_by_id` functions in `main.py`.
-2. Remove the `#` from the `from storage import ...` line.
-3. Replace the sample records in `main()` with `records = load_all(DATA_PATH)`.
-4. Remove the `#` from the `save_all(records, DATA_PATH)` lines.
-5. Run the tests again.
+This runs `test_main.py` and `test_storage.py`.

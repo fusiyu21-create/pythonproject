@@ -1,3 +1,8 @@
+"""Storage of the expense tracker: read and write records in a CSV file.
+
+Each row of data/records.csv is one Record (see models.py). The columns
+are models.CSV_COLUMNS.
+"""
 
 import csv
 import logging
