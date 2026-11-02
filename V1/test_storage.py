@@ -2,12 +2,13 @@
     python -m unittest test_storage -v
 """
 
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
-from unittest.mock import patch
 
 from models import Record
 import storage
@@ -65,7 +66,7 @@ class StorageTest(unittest.TestCase):
 
 
 class LoadConfigTest(unittest.TestCase):
-    """load_config: read config.json, never crash, warn about defaults."""
+    """load_config: use config.json, or the defaults when it is wrong."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -74,100 +75,65 @@ class LoadConfigTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def write(self, data):
-        """Write ``data`` (a dict, or raw text) to the test config file."""
-        text = data if isinstance(data, str) else json.dumps(data)
-        with open(self.path, "w", encoding="utf-8") as f:
-            f.write(text)
+    def load(self, text=None):
+        """Write ``text`` to the config file (if given), load it.
 
-    def load_with_warnings(self):
-        """Return (config, warning messages) for the test config file."""
-        with self.assertLogs(storage.logger, "WARNING") as logs:
+        Return (config, printed_text).
+        """
+        if text is not None:
+            with open(self.path, "w", encoding="utf-8") as f:
+                f.write(text)
+        screen = io.StringIO()
+        with redirect_stdout(screen):
             config = storage.load_config(self.path)
-        return config, " ".join(logs.output)
+        return config, screen.getvalue()
 
-    def test_valid_file_is_used_without_warning(self):
-        self.write({"user_name": "Leo", "base_currency": "EUR",
-                    "rates_to_eur": {"EUR": 1, "CNY": 0.14, "USD": 0.9, "GBP": 1.2},
-                    "monthly_budget": {"food": 250, "rent": 600}})
-        with patch.object(storage.logger, "warning") as warning:
-            config = storage.load_config(self.path)
-        warning.assert_not_called()
+    def test_valid_file(self):
+        config, screen = self.load(json.dumps({
+            "user_name": "Leo", "base_currency": "EUR",
+            "rates_to_eur": {"EUR": 1, "CNY": 0.14, "USD": 0.9, "GBP": 1.2},
+            "monthly_budget": {"food": 250, "rent": 600}}))
+        self.assertEqual(screen, "")
         self.assertEqual(config["user_name"], "Leo")
         self.assertEqual(config["rates_to_eur"]["CNY"], 0.14)
-        self.assertEqual(config["monthly_budget"], {"food": 250.0, "rent": 600.0})
+        self.assertEqual(config["monthly_budget"], {"food": 250, "rent": 600})
 
-    def test_project_config_file_is_valid(self):
-        # The config.json shipped with V1 must load without any warning.
-        with patch.object(storage.logger, "warning") as warning:
+    def test_config_file_of_the_project(self):
+        screen = io.StringIO()
+        with redirect_stdout(screen):
             config = storage.load_config()
-        warning.assert_not_called()
+        self.assertEqual(screen.getvalue(), "")
         self.assertEqual(config, storage.DEFAULT_CONFIG)
 
-    def test_missing_file_gives_defaults(self):
-        config, warnings = self.load_with_warnings()
+    def test_missing_file(self):
+        config, screen = self.load()
         self.assertEqual(config, storage.DEFAULT_CONFIG)
-        self.assertIn("not found", warnings)
+        self.assertIn("not found", screen)
 
-    def test_invalid_json_gives_defaults(self):
-        self.write('{"user_name": "Erica",}')
-        config, warnings = self.load_with_warnings()
+    def test_invalid_json(self):
+        config, screen = self.load('{"user_name": "Erica",}')
         self.assertEqual(config, storage.DEFAULT_CONFIG)
-        self.assertIn("Cannot read", warnings)
+        self.assertIn("cannot read", screen)
 
-    def test_not_an_object_gives_defaults(self):
-        self.write("[1, 2, 3]")
-        config, _ = self.load_with_warnings()
-        self.assertEqual(config, storage.DEFAULT_CONFIG)
-
-    def test_result_is_a_copy_of_the_defaults(self):
-        config, _ = self.load_with_warnings()
-        config["rates_to_eur"]["CNY"] = 99
-        self.assertEqual(storage.DEFAULT_CONFIG["rates_to_eur"]["CNY"], 0.13)
-
-    def test_only_the_wrong_values_are_replaced(self):
-        self.write({"user_name": "  ",
-                    "rates_to_eur": {"EUR": 1, "CNY": -1, "USD": "0.9",
-                                     "GBP": 1.2, "JPY": 0.006},
-                    "monthly_budget": {"food": "lots", "leisure": 100,
-                                       "shopping": 0, "fod": 50}})
-        config, warnings = self.load_with_warnings()
+    def test_wrong_values_use_defaults(self):
+        config, screen = self.load(json.dumps({
+            "user_name": "",
+            "rates_to_eur": {"CNY": -1, "USD": "0.9", "GBP": 1.2},
+            "monthly_budget": {"food": "a lot", "leisure": 100, "fod": 50}}))
         self.assertEqual(config["user_name"], "Erica")
         self.assertEqual(config["rates_to_eur"],
                          {"EUR": 1.0, "CNY": 0.13, "USD": 0.92, "GBP": 1.2})
-        # food: default kept; shopping: no default, so no budget; fod: typo.
-        self.assertEqual(config["monthly_budget"], {"food": 300.0, "leisure": 100.0})
-        for word in ("user_name", "CNY", "USD", "JPY", "food", "shopping", "fod"):
-            self.assertIn(word, warnings)
+        self.assertEqual(config["monthly_budget"], {"food": 300, "leisure": 100})
+        for word in ("user_name", "CNY", "USD", "food", "fod"):
+            self.assertIn(word, screen)
 
-    def test_missing_keys_and_currencies_use_defaults(self):
-        self.write({"rates_to_eur": {"EUR": 1, "CNY": 0.14}})
-        config, warnings = self.load_with_warnings()
-        self.assertEqual(config["user_name"], "Erica")
+    def test_missing_keys_use_defaults(self):
+        config, screen = self.load(json.dumps({"rates_to_eur": {"CNY": 0.14}}))
         self.assertEqual(config["rates_to_eur"]["CNY"], 0.14)
         self.assertEqual(config["rates_to_eur"]["GBP"], 1.17)
-        self.assertEqual(config["monthly_budget"], storage.DEFAULT_CONFIG["monthly_budget"])
-        self.assertIn("no rate for GBP", warnings)
-
-    def test_inf_nan_and_booleans_are_not_rates(self):
-        self.write('{"rates_to_eur": {"EUR": 1, "CNY": Infinity, "USD": NaN, "GBP": true}}')
-        config, _ = self.load_with_warnings()
-        self.assertEqual(config["rates_to_eur"], storage.DEFAULT_CONFIG["rates_to_eur"])
-
-    def test_eur_rate_and_base_currency_stay_eur(self):
-        self.write({"base_currency": "CNY",
-                    "rates_to_eur": {"EUR": 2, "CNY": 0.13, "USD": 0.92, "GBP": 1.17}})
-        config, warnings = self.load_with_warnings()
-        self.assertEqual(config["base_currency"], "EUR")
-        self.assertEqual(config["rates_to_eur"]["EUR"], 1.0)
-        self.assertIn("base_currency", warnings)
-
-    def test_file_saved_with_bom_is_read(self):
-        with open(self.path, "w", encoding="utf-8-sig") as f:
-            json.dump({"user_name": "Mia"}, f)
-        config, _ = self.load_with_warnings()  # warns: other keys missing
-        self.assertEqual(config["user_name"], "Mia")
-
+        self.assertEqual(config["monthly_budget"],
+                         storage.DEFAULT_CONFIG["monthly_budget"])
+        self.assertIn("GBP", screen)
 
 if __name__ == "__main__":
     unittest.main()

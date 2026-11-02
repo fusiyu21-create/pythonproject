@@ -125,131 +125,81 @@ def find_by_id(records, record_id):
     return None
 
 
-# ---------- Settings (config.json, since V1) ----------
+# ---------- Settings (config.json) ----------
 
 def _is_positive_number(value):
-    """Return True if ``value`` is a finite int or float greater than 0."""
-    # bool is a subclass of int, but "true" is not a valid rate or budget.
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    return math.isfinite(value) and value > 0
-
-
-def _read_rates(rates, path):
-    """Return a rate for every currency: the valid ones from ``rates``, else the default."""
-    result = dict(DEFAULT_CONFIG["rates_to_eur"])
-    for currency, rate in rates.items():
-        if currency not in CURRENCIES:
-            logger.warning("%s: unknown currency '%s' in rates_to_eur, ignored",
-                           path, currency)
-        elif currency == "EUR" and rate != 1:
-            logger.warning("%s: the EUR rate must be 1, using 1.0", path)
-        elif not _is_positive_number(rate):
-            logger.warning("%s: invalid rate for %s (%r), using the default %.2f",
-                           path, currency, rate, result[currency])
-        else:
-            result[currency] = float(rate)
-    for currency in CURRENCIES:
-        if currency not in rates:
-            logger.warning("%s: no rate for %s, using the default %.2f",
-                           path, currency, result[currency])
-    return result
-
-
-def _read_budget(budget, path):
-    """Return the valid budgets of ``budget``; a wrong one is replaced by its default.
-
-    Categories that are not in the file have no budget: the file decides
-    which categories are watched.
-    """
-    defaults = DEFAULT_CONFIG["monthly_budget"]
-    result = {}
-    for category, limit in budget.items():
-        if category not in EXPENSE_CATEGORIES:
-            logger.warning("%s: unknown expense category '%s' in monthly_budget, "
-                           "ignored", path, category)
-        elif _is_positive_number(limit):
-            result[category] = float(limit)
-        elif category in defaults:
-            logger.warning("%s: invalid budget for %s (%r), using the default %.2f",
-                           path, category, limit, defaults[category])
-            result[category] = defaults[category]
-        else:
-            logger.warning("%s: invalid budget for %s (%r), ignored",
-                           path, category, limit)
-    return result
+    """Return True if ``value`` is a finite number greater than 0."""
+    return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
 
 
 def load_config(path=CONFIG_PATH):
     """Read the settings from config.json.
 
-    The program must always be able to start, so this function never
-    raises: if the file is missing or is not valid JSON, all the defaults
-    of ``DEFAULT_CONFIG`` are used; if only one value is missing or wrong,
-    only that value is replaced by its default. Each replacement is
-    reported with a warning.
+    If the file is missing or is not valid JSON, all the default settings
+    are used. If only some values are missing or wrong, only those values
+    are replaced by their default. Each time, a warning is printed: the
+    program never stops because of this file.
 
     Args:
         path: Path of the JSON file.
 
     Returns:
-        A new dict with 4 keys:
-        ``user_name`` (str): default payer and participant;
-        ``base_currency`` (str): always "EUR" in V1;
-        ``rates_to_eur`` (dict): {currency: value of 1 unit in EUR},
-        with a rate for every currency of models.CURRENCIES;
-        ``monthly_budget`` (dict): {expense category: monthly limit in EUR}.
+        A dict with the same 4 keys as DEFAULT_CONFIG. ``rates_to_eur`` has
+        a rate for every currency of CURRENCIES. ``monthly_budget`` only has
+        the categories written in the file. ``base_currency`` is always
+        "EUR" in V1.
     """
     config = copy.deepcopy(DEFAULT_CONFIG)
     try:
-        # utf-8-sig also accepts the BOM that Windows Notepad may add.
-        with open(path, encoding="utf-8-sig") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except FileNotFoundError:
-        logger.warning("Config file %s not found, using the default settings", path)
+        print(f"Warning: {path} not found, using the default settings.")
         return config
-    except (OSError, ValueError) as exc:  # ValueError: bad JSON or bad encoding
-        logger.warning("Cannot read config file %s (%s), using the default settings",
-                       path, exc)
+    except (OSError, ValueError) as exc:  # ValueError: invalid JSON
+        print(f"Warning: cannot read {path} ({exc}), using the default settings.")
         return config
     if not isinstance(data, dict):
-        logger.warning("%s must contain a JSON object {...}, using the default settings",
-                       path)
+        print(f"Warning: {path} is not a JSON object, using the default settings.")
         return config
-
-    for key in data:
-        if key not in DEFAULT_CONFIG:
-            logger.warning("%s: unknown setting '%s', ignored", path, key)
-    for key in DEFAULT_CONFIG:
-        if key not in data:
-            logger.warning("%s: '%s' is missing, using the default %r",
-                           path, key, DEFAULT_CONFIG[key])
 
     name = data.get("user_name")
     if isinstance(name, str) and name.strip():
         config["user_name"] = name.strip()
-    elif "user_name" in data:
-        logger.warning("%s: user_name must be a non-empty text, using the default %r",
-                       path, config["user_name"])
+    else:
+        print(f"Warning: user_name is missing or empty, using '{config['user_name']}'.")
 
-    # Every statistic of V1 is in euros, so only EUR is accepted for now.
-    if "base_currency" in data and data["base_currency"] != "EUR":
-        logger.warning("%s: base_currency %r is not supported yet, using 'EUR'",
-                       path, data["base_currency"])
+    if data.get("base_currency", "EUR") != "EUR":
+        print("Warning: V1 only works in EUR, base_currency set to EUR.")
 
     rates = data.get("rates_to_eur")
-    if isinstance(rates, dict):
-        config["rates_to_eur"] = _read_rates(rates, path)
-    elif "rates_to_eur" in data:
-        logger.warning("%s: rates_to_eur must be an object {...}, using the default rates",
-                       path)
+    if not isinstance(rates, dict):
+        rates = {}
+    for currency in CURRENCIES:
+        if currency == "EUR":
+            continue  # 1 EUR is always 1 EUR
+        rate = rates.get(currency)
+        if _is_positive_number(rate):
+            config["rates_to_eur"][currency] = float(rate)
+        else:
+            print(f"Warning: rate for {currency} is missing or invalid, "
+                  f"using {config['rates_to_eur'][currency]}.")
 
-    budget = data.get("monthly_budget")
-    if isinstance(budget, dict):
-        config["monthly_budget"] = _read_budget(budget, path)
-    elif "monthly_budget" in data:
-        logger.warning("%s: monthly_budget must be an object {...}, "
-                       "using the default budgets", path)
+    budgets = data.get("monthly_budget")
+    if isinstance(budgets, dict):
+        defaults = config["monthly_budget"]
+        config["monthly_budget"] = {}
+        for category, limit in budgets.items():
+            if category in EXPENSE_CATEGORIES and _is_positive_number(limit):
+                config["monthly_budget"][category] = float(limit)
+            elif category in defaults:
+                print(f"Warning: budget for {category} is invalid, "
+                      f"using {defaults[category]}.")
+                config["monthly_budget"][category] = defaults[category]
+            else:
+                print(f"Warning: budget '{category}': {limit} is invalid, ignored.")
+    else:
+        print("Warning: monthly_budget is missing or invalid, "
+              "using the default budgets.")
 
-    logger.info("Loaded settings from %s", path)
     return config

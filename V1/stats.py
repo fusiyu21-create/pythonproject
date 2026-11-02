@@ -28,8 +28,8 @@ def to_eur(amount, currency, rates):
     """
     if currency not in rates:
         raise ValueError(f"No exchange rate for '{currency}'")
-    # Decimal(str(...)) rounds 0.005 up, as people expect; round() on a float
-    # does not always (round(2.675, 2) gives 2.67).
+    # With floats, round() sometimes rounds 0.005 down: 0.50 GBP x 1.17 = 0.585
+    # gives 0.58. Decimal gives 0.59.
     euros = Decimal(str(amount)) * Decimal(str(rates[currency]))
     return float(euros.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 

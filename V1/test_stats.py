@@ -20,16 +20,14 @@ class ToEurTest(unittest.TestCase):
         # 150 CNY x 0.13 = 19.50 EUR (V1 monthly report example).
         self.assertEqual(stats.to_eur(150, "CNY", RATES), 19.5)
 
-    def test_every_currency(self):
-        self.assertEqual(stats.to_eur(100, "USD", RATES), 92.0)
+    def test_usd_and_gbp(self):
+        self.assertEqual(stats.to_eur(33.33, "USD", RATES), 30.66)
         self.assertEqual(stats.to_eur(100, "GBP", RATES), 117.0)
 
     def test_half_cent_is_rounded_up(self):
-        # 12.50 x 0.13 = 1.625 -> 1.63 (round() on a float would give 1.62).
+        # 0.50 x 1.17 = 0.585 -> 0.59 (round() on a float gives 0.58).
+        self.assertEqual(stats.to_eur(0.5, "GBP", RATES), 0.59)
         self.assertEqual(stats.to_eur(12.5, "CNY", RATES), 1.63)
-
-    def test_result_has_two_decimals(self):
-        self.assertEqual(stats.to_eur(33.33, "USD", RATES), 30.66)
 
     def test_unknown_currency_raises_value_error(self):
         with self.assertRaises(ValueError):
