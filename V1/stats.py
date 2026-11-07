@@ -41,9 +41,9 @@ def to_eur(amount, currency, rates):
 def monthly_report(records, month, config):
     """Summarise the money of the user in one month, in euros.
 
-    Only the records paid by ``config["user_name"]`` are counted (money that
-    left or entered the user's own pocket); a shared dinner paid by a friend
-    does not appear here, see ``aa_split`` for that.
+    Only the records paid by ``config["user_name"]`` are counted, and a
+    shared record counts for its full amount (simplification of V1, see
+    ``aa_split`` for the fair shares).
 
     Args:
         records: List of ``Record``.
@@ -137,34 +137,37 @@ def _to_cents(euros):
     return int((Decimal(str(euros)) * 100).to_integral_value())
 
 
+def shared_expenses(records):
+    """Return the expenses with more than one different participant.
+
+    The list is sorted by date, then id. Income records are never shared.
+    """
+    shared = [r for r in records
+              if r.type == "expense" and len(set(r.participants)) > 1]
+    return sorted(shared, key=lambda r: (r.date, r.id))
+
+
 def aa_split(records, rates):
     """Share every multi-person expense equally and compute who owes whom.
 
-    Only expenses with more than one different participant are used. Each
-    one is converted to euros and divided in cents, so the shares always add
-    up to the exact amount; the extra cents of an uneven division go to
-    different participants from one record to the next (starting point =
-    record id), not always to the same person.
+    Each shared expense (see ``shared_expenses``) is converted to euros and
+    divided in cents, so the shares always add up to the exact amount; the
+    extra cents of an uneven division go to different participants from one
+    record to the next (starting point = record id), not always to the same
+    person.
 
     Args:
         records: List of ``Record``.
         rates: {currency: value of 1 unit in EUR}.
 
     Returns:
-        {"records": [shared Record, sorted by date and id],
-         "total": float,
-         "people": {name: {"paid": float, "share": float, "balance": float}}}
-        ``balance`` = paid - share: positive means the person should receive
-        money, negative means the person should pay. The balances add up to
-        0. People are listed in order of first appearance.
+        {name: (paid, share, balance)} in euros, in order of first
+        appearance. ``balance`` = paid - share: positive means the person
+        should receive money, negative means the person should pay. The
+        balances add up to 0. Empty dict if nothing is shared.
     """
-    shared = [r for r in records
-              if r.type == "expense" and len(set(r.participants)) > 1]
-    shared.sort(key=lambda r: (r.date, r.id))
-
     cents = {}  # name -> [paid, share]
-    total = 0
-    for r in shared:
+    for r in shared_expenses(records):
         amount = _to_cents(to_eur(r.amount, r.currency, rates))
         names = list(dict.fromkeys(r.participants))  # unique, keeps the order
         base, extra = divmod(amount, len(names))
@@ -173,10 +176,6 @@ def aa_split(records, rates):
             cents.setdefault(name, [0, 0])[1] += base
         for i in range(extra):
             cents[names[(r.id + i) % len(names)]][1] += 1
-        total += amount
 
-    people = {}
-    for name, (paid, share) in cents.items():
-        people[name] = {"paid": paid / 100, "share": share / 100,
-                        "balance": (paid - share) / 100}
-    return {"records": shared, "total": total / 100, "people": people}
+    return {name: (paid / 100, share / 100, (paid - share) / 100)
+            for name, (paid, share) in cents.items()}
