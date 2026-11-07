@@ -129,7 +129,12 @@ def find_by_id(records, record_id):
 
 def _is_positive_number(value):
     """Return True if ``value`` is a finite number greater than 0."""
-    return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False  # True/False are ints in Python, but not valid numbers here
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:  # an integer too large for a float
+        return False
 
 
 def load_config(path=CONFIG_PATH):
