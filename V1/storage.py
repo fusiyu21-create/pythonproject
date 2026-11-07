@@ -16,12 +16,11 @@ from models import CSV_COLUMNS, CURRENCIES, EXPENSE_CATEGORIES, Record
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PATH = os.path.join("data", "records.csv")
+# Next to storage.py, so the same files are used wherever the program is started from.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_PATH = os.path.join(_HERE, "data", "records.csv")
+CONFIG_PATH = os.path.join(_HERE, "config.json")
 COLUMNS = CSV_COLUMNS  # defined once, in models.py
-
-# Next to storage.py, so the same file is used wherever the program is started from.
-CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "config.json")
 
 # Used when config.json is missing, or for each value in it that is wrong.
 DEFAULT_CONFIG = {
