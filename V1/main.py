@@ -12,7 +12,8 @@ from datetime import date
 
 from models import (Record, RECORD_TYPES, CURRENCIES,
                     EXPENSE_CATEGORIES, INCOME_CATEGORIES)
-from stats import aa_split, budget_rows, check_budget, monthly_report, to_eur
+from stats import (aa_split, budget_rows, check_budget, monthly_report,
+                   shared_expenses, to_eur)
 from storage import (StorageError, load_config, load_records, save_records,
                      next_id, find_by_id)
 
@@ -251,25 +252,13 @@ def edit_record(records, record):
 
 def delete_record(records, record):
     """Ask the user to confirm, then remove ``record`` from ``records``."""
-    answer = input(f"Delete {record}? (yes/no): ")
+    answer = input(f"Delete {record}? (y/n): ")
     choice = answer.strip().lower()
     if choice in ("y", "yes"):
         records.remove(record)
         print("Deleted.")
     else:
         print("Canceled.")
-
-
-def manage_record(records):
-    """Let the user pick a record, then delete or edit it."""
-    record = ask_record_id(records, "Record ID")
-    if record is None:
-        return
-    action = ask_option("What do you want to do?", ["delete", "edit", "cancel"])
-    if action == "delete":
-        delete_record(records, record)
-    elif action == "edit":
-        edit_record(records, record)
 
 
 def warn_if_over_budget(records, record, config):
@@ -280,10 +269,11 @@ def warn_if_over_budget(records, record, config):
     if record.type != "expense" or record.payer != config["user_name"]:
         return
     month = record.date.strftime("%Y-%m")
+    when = "this month" if month == date.today().strftime("%Y-%m") else f"in {month}"
     report = monthly_report(records, month, config)
     for category, spent, limit in check_budget(report, config["monthly_budget"]):
         if category == record.category:
-            print(f"Warning: {category} budget exceeded in {month} "
+            print(f"Warning: {category} budget exceeded {when} "
                   f"({spent:.2f} / {limit:.2f} EUR).")
 
 
@@ -308,28 +298,29 @@ def show_monthly_report(records, config):
 
 def show_aa_split(records, config):
     """Print every shared expense, then what each person paid, owes and balance."""
-    result = aa_split(records, config["rates_to_eur"])
-    if not result["records"]:
+    rates = config["rates_to_eur"]
+    shared = shared_expenses(records)
+    if not shared:
         print("No shared expenses yet.")
         return
-    rates = config["rates_to_eur"]
-    print(f"\nShared expenses: {len(result['records'])} "
-          f"(total {result['total']:.2f} EUR)")
-    for r in result["records"]:
+    split = aa_split(records, rates)
+    total = round(sum(paid for paid, _, _ in split.values()), 2)
+
+    print(f"\nShared expenses: {len(shared)} (total {total:.2f} EUR)")
+    for r in shared:
         euros = to_eur(r.amount, r.currency, rates)
         print(f"  #{r.id}  {r.note or r.category}  {euros:.2f} EUR  "
               f"paid by {r.payer}  shared by {', '.join(r.participants)}")
 
     print(f"\n{'Person':<10} {'Paid':>8} {'Share':>8} {'Balance':>9}")
-    for name, p in result["people"].items():
-        if p["balance"] > 0:
+    for name, (paid, share, balance) in split.items():
+        if balance > 0:
             hint = "(should receive)"
-        elif p["balance"] < 0:
+        elif balance < 0:
             hint = "(should pay)"
         else:
             hint = "(settled)"
-        print(f"{name:<10} {p['paid']:>8.2f} {p['share']:>8.2f} "
-              f"{p['balance']:>+9.2f}  {hint}")
+        print(f"{name:<10} {paid:>8.2f} {share:>8.2f} {balance:>+9.2f}  {hint}")
 
 
 def show_menu():
@@ -337,10 +328,11 @@ def show_menu():
     print("\n=== Expense Tracker ===")
     print("1. Add a record")
     print("2. List all records")
-    print("3. Manage a record (edit / delete)")
-    print("4. Monthly report")
-    print("5. AA split")
-    print("6. Quit")
+    print("3. Edit a record")
+    print("4. Delete a record")
+    print("5. Monthly report")
+    print("6. AA split")
+    print("7. Quit")
 
 
 def save(records):
@@ -374,17 +366,24 @@ def main():
             elif choice == "2":
                 list_records(records)
             elif choice == "3":
-                manage_record(records)
-                save(records)
+                record = ask_record_id(records, "Record ID to edit")
+                if record is not None:
+                    edit_record(records, record)
+                    save(records)
             elif choice == "4":
-                show_monthly_report(records, config)
+                record = ask_record_id(records, "Record ID to delete")
+                if record is not None:
+                    delete_record(records, record)
+                    save(records)
             elif choice == "5":
-                show_aa_split(records, config)
+                show_monthly_report(records, config)
             elif choice == "6":
+                show_aa_split(records, config)
+            elif choice == "7":
                 print("Goodbye!")
                 break
             else:
-                print("Invalid option. Please choose 1 to 6.")
+                print("Invalid option. Please choose 1 to 7.")
     except (KeyboardInterrupt, EOFError):
         # Ctrl+C or end of input: leave quietly; changes are already saved.
         print("\nGoodbye!")
