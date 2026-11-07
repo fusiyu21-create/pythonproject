@@ -1,7 +1,7 @@
 """Unit tests for stats.py. Run from this folder: python -m unittest discover
 
-The data is the example of the V1 plan: a 10-record month with a shared
-dinner (paid by Erica) and a shared concert (paid by Tom).
+The data is the example of the V1 plan: a month with a shared dinner (paid
+by Erica) and a shared concert (paid by Tom).
 """
 
 import unittest
@@ -24,7 +24,7 @@ def rec(rid, day, rtype, amount, cur, cat, payer="Erica", people=None, note=""):
 
 
 def october():
-    """The example month of the plan."""
+    """The example month of the plan (+ one record of September)."""
     return [
         rec(1, "2026-10-14", "expense", 13.80, "EUR", "food", note="lunch"),
         rec(2, "2026-10-15", "income", 500, "EUR", "salary", note="job"),
@@ -85,39 +85,35 @@ class BudgetTest(unittest.TestCase):
 
 class AaSplitTest(unittest.TestCase):
     def test_plan_example(self):
-        result = stats.aa_split(october(), RATES)
-        self.assertEqual([r.id for r in result["records"]], [3, 6])
-        self.assertEqual(result["total"], 105.0)
-        self.assertEqual(list(result["people"]), ["Erica", "Tom", "Lina"])
-        self.assertEqual(result["people"]["Erica"],
-                         {"paid": 60.0, "share": 35.0, "balance": 25.0})
-        self.assertEqual(result["people"]["Tom"]["balance"], 10.0)
-        self.assertEqual(result["people"]["Lina"],
-                         {"paid": 0.0, "share": 35.0, "balance": -35.0})
+        split = stats.aa_split(october(), RATES)
+        self.assertEqual(list(split), ["Erica", "Tom", "Lina"])
+        self.assertEqual(split["Erica"], (60.0, 35.0, 25.0))
+        self.assertEqual(split["Tom"], (45.0, 35.0, 10.0))
+        self.assertEqual(split["Lina"], (0.0, 35.0, -35.0))
+
+    def test_shared_expenses(self):
+        self.assertEqual([r.id for r in stats.shared_expenses(october())], [3, 6])
 
     def test_uneven_division_keeps_the_exact_total(self):
         records = [rec(i, "2026-10-01", "expense", 10, "EUR", "food", people=ALL)
                    for i in range(1, 8)]
-        result = stats.aa_split(records, RATES)
-        people = result["people"]
-        self.assertEqual(round(sum(p["balance"] for p in people.values()), 2), 0.0)
-        self.assertEqual(round(sum(p["share"] for p in people.values()), 2), 70.0)
-        shares = [p["share"] for p in people.values()]
-        self.assertLessEqual(max(shares) - min(shares), 0.02)  # fair: no one pays all extras
+        split = stats.aa_split(records, RATES)
+        self.assertEqual(round(sum(b for _, _, b in split.values()), 2), 0.0)
+        self.assertEqual(round(sum(s for _, s, _ in split.values()), 2), 70.0)
+        shares = [s for _, s, _ in split.values()]
+        self.assertLessEqual(max(shares) - min(shares), 0.02)  # extras are rotated
 
     def test_payer_outside_the_group_and_foreign_currency(self):
         records = [rec(1, "2026-10-01", "expense", 100, "CNY", "food",
                        payer="Tom", people=["Erica", "Lina"])]
-        people = stats.aa_split(records, RATES)["people"]
-        self.assertEqual(people["Tom"], {"paid": 13.0, "share": 0.0, "balance": 13.0})
-        self.assertEqual(people["Erica"]["share"], 6.5)
+        split = stats.aa_split(records, RATES)
+        self.assertEqual(split["Tom"], (13.0, 0.0, 13.0))
+        self.assertEqual(split["Erica"][1], 6.5)
 
     def test_single_person_and_income_records_are_ignored(self):
         records = [rec(1, "2026-10-01", "expense", 10, "EUR", "food"),
                    rec(2, "2026-10-01", "income", 10, "EUR", "gift", people=ALL)]
-        result = stats.aa_split(records, RATES)
-        self.assertEqual(result["records"], [])
-        self.assertEqual(result["people"], {})
+        self.assertEqual(stats.aa_split(records, RATES), {})
 
 
 if __name__ == "__main__":
