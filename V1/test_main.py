@@ -3,7 +3,7 @@
 Each test pretends to be the user: it gives main.py a list of answers
 instead of typing them, then checks what the function returned.
 
-Run all tests (from the V0 folder):
+Run all tests (from the V1 folder):
     python -m unittest test_main -v
 """
 
@@ -137,7 +137,7 @@ class TestAskRecord(unittest.TestCase):
                    "2026-10-15",        # date
                    "",                  # payer: Enter = Erica
                    "Erica;Tom;Lina"]    # participants
-        record, _ = run(main.ask_record, answers, 3)
+        record, _ = run(main.ask_record, answers, 3, "Erica")
         self.assertEqual(record.id, 3)
         self.assertEqual(record.type, "expense")
         self.assertEqual(record.amount, 60)
@@ -148,9 +148,12 @@ class TestAskRecord(unittest.TestCase):
 
     def test_income_uses_income_categories(self):
         answers = ["2", "500", "1", "1", "job", "", "", ""]
-        record, _ = run(main.ask_record, answers, 1)
+        record, _ = run(main.ask_record, answers, 1, "Lina")
         self.assertEqual(record.type, "income")
         self.assertEqual(record.category, "salary")
+        # Enter keeps the user name given to ask_record (from config.json).
+        self.assertEqual(record.payer, "Lina")
+        self.assertEqual(record.participants, ["Lina"])
 
 
 class TestListRecords(unittest.TestCase):
@@ -208,18 +211,8 @@ class TestEditRecord(unittest.TestCase):
         self.assertEqual(records[0].payer, "Erica")
 
 
-class TestManageRecord(unittest.TestCase):
-    """manage_record: pick a record, then delete / edit / cancel."""
-
-    def test_cancel_changes_nothing(self):
-        records = make_records()
-        run(main.manage_record, ["1", "3"], records)
-        self.assertEqual([r.id for r in records], [1, 2])
-
-    def test_delete_through_menu(self):
-        records = make_records()
-        run(main.manage_record, ["2", "1", "y"], records)
-        self.assertEqual([r.id for r in records], [1])
+# V1 has separate "Edit" and "Delete" menu items (no manage_record any more);
+# they are tested through the menu in test_menu_v1.py.
 
 
 if __name__ == "__main__":
