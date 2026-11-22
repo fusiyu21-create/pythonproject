@@ -15,23 +15,13 @@ from models import EXPENSE_CATEGORIES
 def to_eur(amount, currency, rates):
     """Convert ``amount`` from ``currency`` to euros, rounded to 2 decimals.
 
-    Args:
-        amount: The amount (int or float), in ``currency``.
-        currency: A currency code, e.g. "CNY".
-        rates: {currency: value of 1 unit in EUR}, for example
-            ``load_config()["rates_to_eur"]`` from storage.py.
-
-    Returns:
-        The amount in euros, as a float: to_eur(150, "CNY", rates) -> 19.5
-        when the CNY rate is 0.13.
-
-    Raises:
-        ValueError: If ``rates`` has no rate for ``currency``.
+    ``rates`` is {currency: value of 1 unit in EUR}, e.g. config["rates_to_eur"].
+    Example: to_eur(150, "CNY", rates) -> 19.5. Raises ValueError if there
+    is no rate for ``currency``.
     """
     if currency not in rates:
         raise ValueError(f"No exchange rate for '{currency}'")
-    # With floats, round() sometimes rounds 0.005 down: 0.50 GBP x 1.17 = 0.585
-    # gives 0.58. Decimal gives 0.59.
+    # Decimal instead of round(): round(0.50 * 1.17, 2) gives 0.58, not 0.59.
     euros = Decimal(str(amount)) * Decimal(str(rates[currency]))
     return float(euros.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 

@@ -137,21 +137,12 @@ def _is_positive_number(value):
 
 
 def load_config(path=CONFIG_PATH):
-    """Read the settings from config.json.
+    """Read the settings from config.json and return them as a dict.
 
-    If the file is missing or is not valid JSON, all the default settings
-    are used. If only some values are missing or wrong, only those values
-    are replaced by their default. Each time, a warning is printed: the
-    program never stops because of this file.
-
-    Args:
-        path: Path of the JSON file.
-
-    Returns:
-        A dict with the same 4 keys as DEFAULT_CONFIG. ``rates_to_eur`` has
-        a rate for every currency of CURRENCIES. ``monthly_budget`` only has
-        the categories written in the file. ``base_currency`` is always
-        "EUR" in V1.
+    If the file is missing or is not valid JSON, DEFAULT_CONFIG is used.
+    If only some values are missing or wrong, only those are replaced by
+    their default. A warning is printed each time; the program never stops
+    because of this file.
     """
     config = copy.deepcopy(DEFAULT_CONFIG)
     try:
@@ -191,15 +182,14 @@ def load_config(path=CONFIG_PATH):
 
     budgets = data.get("monthly_budget")
     if isinstance(budgets, dict):
-        defaults = config["monthly_budget"]
         config["monthly_budget"] = {}
         for category, limit in budgets.items():
+            default = DEFAULT_CONFIG["monthly_budget"].get(category)
             if category in EXPENSE_CATEGORIES and _is_positive_number(limit):
                 config["monthly_budget"][category] = float(limit)
-            elif category in defaults:
-                print(f"Warning: budget for {category} is invalid, "
-                      f"using {defaults[category]}.")
-                config["monthly_budget"][category] = defaults[category]
+            elif default is not None:
+                print(f"Warning: budget for {category} is invalid, using {default}.")
+                config["monthly_budget"][category] = default
             else:
                 print(f"Warning: budget '{category}': {limit} is invalid, ignored.")
     else:
