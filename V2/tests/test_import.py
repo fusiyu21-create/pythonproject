@@ -69,6 +69,26 @@ class ImportCsvTest(unittest.TestCase):
         self.assertEqual(records[0].id, 10)
         self.assertEqual(records[0].note, "")
 
+    def test_amount_formats(self):
+        for text, amount in [("12.50", 12.5), ("12,50", 12.5), ("1 234,50", 1234.5),
+                             ("1 234,50", 1234.5), ("1,234.50", 1234.5),
+                             ("1.234,50", 1234.5), ("-3", -3)]:
+            self.assertEqual(analysis._parse_amount(text), amount, msg=text)
+        with self.assertRaises(ValueError):
+            analysis._parse_amount("12 EUR")
+
+    def test_french_bank_file(self):
+        # ";" between columns, decimal comma, header with capitals and spaces,
+        # participants in quotes because they contain ";".
+        text = ("Date;Type;Amount;Currency;Category;Participants\n"
+                '2026-11-02;expense;1 234,50;EUR;rent;"Erica;Tom"\n'
+                "2026-11-03;expense;12,5;EUR;food;\n")
+        records, skipped, _ = self.run_import(text)
+        self.assertEqual(skipped, [])
+        self.assertEqual(records[0].amount, 1234.5)
+        self.assertEqual(records[0].participants, ["Erica", "Tom"])
+        self.assertEqual(records[1].amount, 12.5)
+
     def test_file_saved_by_excel_is_read(self):
         records, _, _ = self.run_import(BANK_CSV, encoding="utf-8-sig")
         self.assertEqual(len(records), 3)

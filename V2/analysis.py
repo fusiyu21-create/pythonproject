@@ -26,6 +26,20 @@ def _cell(row, column):
     return (row.get(column) or "").strip()
 
 
+def _parse_amount(text):
+    """Read an amount written as 12.50, 12,50, 1 234,50, 1,234.50 or 1.234,50."""
+    text = "".join(text.split())  # remove every space, also the French "1 234"
+    if "," in text and "." in text:
+        # Both marks are used: the last one is the decimal mark.
+        if text.rfind(",") > text.rfind("."):
+            text = text.replace(".", "").replace(",", ".")
+        else:
+            text = text.replace(",", "")
+    else:
+        text = text.replace(",", ".")
+    return float(text)
+
+
 def _row_to_record(row, record_id, user_name):
     """Build a Record from one CSV row, or raise ValueError with the reason."""
     for column in REQUIRED_COLUMNS:
@@ -40,7 +54,7 @@ def _row_to_record(row, record_id, user_name):
 
     amount_text = _cell(row, "amount")
     try:
-        amount = float(amount_text)
+        amount = _parse_amount(amount_text)
     except ValueError:
         raise ValueError(f'invalid amount "{amount_text}"')
 
@@ -63,8 +77,9 @@ def import_csv(path, start_id, user_name):
 
     The file needs the columns of REQUIRED_COLUMNS; note, payer and
     participants are optional (payer and participants default to
-    ``user_name``). Other columns, such as id, are ignored. Wrong rows are
-    skipped. Nothing is saved here.
+    ``user_name``). Other columns, such as id, are ignored. The columns can
+    be separated by "," or ";", and amounts can use a decimal comma. Wrong
+    rows are skipped. Nothing is saved here.
 
     Returns:
         (new_records, skipped, row_count): the new records get the ids
@@ -80,9 +95,15 @@ def import_csv(path, start_id, user_name):
     try:
         # utf-8-sig also reads the "CSV UTF-8" files saved by Excel.
         with open(path, newline="", encoding="utf-8-sig") as f:
-            reader = csv.DictReader(f)
+            # French banks and Excel often separate the columns with ";".
+            header = f.readline()
+            f.seek(0)
+            delimiter = ";" if header.count(";") > header.count(",") else ","
+            reader = csv.DictReader(f, delimiter=delimiter)
+            # A header such as "Date " or "DATE" is read as "date".
             columns = reader.fieldnames or []  # None if the file is empty
-            missing = [c for c in REQUIRED_COLUMNS if c not in columns]
+            reader.fieldnames = [name.strip().lower() for name in columns]
+            missing = [c for c in REQUIRED_COLUMNS if c not in reader.fieldnames]
             if missing:
                 raise StorageError(f"{path}: missing column(s) {', '.join(missing)}")
             for row in reader:
