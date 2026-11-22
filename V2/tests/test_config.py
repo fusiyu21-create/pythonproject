@@ -1,8 +1,8 @@
-"""Tests for storage.load_config. Run from the V2 folder: python -m unittest discover tests
+# Tests for storage.load_config. Run from the V2 folder: python -m unittest discover tests
 
-load_config never raises and never returns a wrong value: every missing or
-invalid setting is replaced by its default, with a printed warning.
-"""
+# load_config never raises and never returns a wrong value: every missing or
+# invalid setting is replaced by its default, with a printed warning.
+
 
 import contextlib
 import io
