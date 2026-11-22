@@ -66,34 +66,38 @@ class StorageTest(unittest.TestCase):
 
 
 class SetupLoggingTest(unittest.TestCase):
+    # setup_logging changes the root logger, so the old one is put back after.
+
     def setUp(self):
-        # setup_logging changes the root logger: put it back after the test.
-        root = logging.getLogger()
-        self.addCleanup(setattr, root, "handlers", root.handlers[:])
-        self.addCleanup(root.setLevel, root.level)
-        root.handlers = []
+        self.root = logging.getLogger()
+        self.old_handlers = self.root.handlers
+        self.old_level = self.root.level
+        self.root.handlers = []
         self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "app.log")
+
+    def tearDown(self):
+        for handler in self.root.handlers:
+            handler.close()  # Windows cannot delete an open file
+        self.root.handlers = self.old_handlers
+        self.root.setLevel(self.old_level)
+        self.tmp.cleanup()
+
+    def read_log(self):
+        """Return the text written to the test app.log."""
+        with open(self.path, encoding="utf-8") as f:
+            return f.read()
 
     def test_messages_go_to_the_log_file(self):
-        path = os.path.join(self.tmp.name, "app.log")
-        storage.setup_logging(path)
+        storage.setup_logging(self.path)
         storage.logger.info("hello from the test")
-        for handler in logging.getLogger().handlers:
-            handler.close()  # Windows cannot delete an open file
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-        self.assertIn("INFO storage: hello from the test", text)
+        self.assertIn("INFO storage: hello from the test", self.read_log())
 
     def test_config_warning_is_logged(self):
-        path = os.path.join(self.tmp.name, "app.log")
-        storage.setup_logging(path)
+        storage.setup_logging(self.path)
         with redirect_stdout(io.StringIO()):
             storage.load_config(os.path.join(self.tmp.name, "missing.json"))
-        for handler in logging.getLogger().handlers:
-            handler.close()
-        with open(path, encoding="utf-8") as f:
-            self.assertIn("WARNING storage:", f.read())
+        self.assertIn("WARNING storage:", self.read_log())
 
 
 if __name__ == "__main__":

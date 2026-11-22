@@ -27,7 +27,7 @@ def _cell(row, column):
 
 
 def _row_to_record(row, record_id, user_name):
-    """Build a Record from one CSV row; raise ValueError with the reason if it is wrong."""
+    """Build a Record from one CSV row, or raise ValueError with the reason."""
     for column in REQUIRED_COLUMNS:
         if not _cell(row, column):
             raise ValueError(f"missing {column}")
@@ -81,7 +81,8 @@ def import_csv(path, start_id, user_name):
         # utf-8-sig also reads the "CSV UTF-8" files saved by Excel.
         with open(path, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
-            missing = [c for c in REQUIRED_COLUMNS if c not in (reader.fieldnames or [])]
+            columns = reader.fieldnames or []  # None if the file is empty
+            missing = [c for c in REQUIRED_COLUMNS if c not in columns]
             if missing:
                 raise StorageError(f"{path}: missing column(s) {', '.join(missing)}")
             for row in reader:

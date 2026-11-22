@@ -62,7 +62,8 @@ class ImportCsvTest(unittest.TestCase):
 
     def test_optional_and_extra_columns(self):
         # No note/payer/participants; an id column is ignored.
-        text = "id,date,type,amount,currency,category\n99,2026-11-02,expense,5,EUR,food\n"
+        text = ("id,date,type,amount,currency,category\n"
+                "99,2026-11-02,expense,5,EUR,food\n")
         records, skipped, _ = self.run_import(text)
         self.assertEqual(skipped, [])
         self.assertEqual(records[0].id, 10)
@@ -74,7 +75,8 @@ class ImportCsvTest(unittest.TestCase):
 
     def test_missing_column_raises_storage_error(self):
         with self.assertRaises(StorageError) as ctx:
-            self.run_import("date,type,currency,category\n2026-11-02,expense,EUR,food\n")
+            self.run_import("date,type,currency,category\n"
+                            "2026-11-02,expense,EUR,food\n")
         self.assertIn("amount", str(ctx.exception))
 
     def test_missing_file_raises_storage_error(self):
