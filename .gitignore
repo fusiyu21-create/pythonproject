@@ -1,6 +1,7 @@
 # Expense tracker data written by the program (each person's own records)
 V0/data/
 V1/data/
+V2/data/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
